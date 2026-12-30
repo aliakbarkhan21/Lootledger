@@ -256,15 +256,18 @@ python start.py
 
 That is the whole thing. It builds the page the first time (and again only when
 something under `frontend/` has changed), then serves the API and the page from
-one process at `http://localhost:8501` and opens your browser. Ctrl+C stops it.
+one process at `http://localhost:8501` and opens your browser. It stops itself 10
+seconds after you close the last tab; a refresh, a second tab or a tab left in
+the background keeps it running. Ctrl+C stops it too.
 Data lives in `tracker.db`, created on first run.
 
 On Windows, **`Start Loot Ledger.vbs`** runs the same command with no console
 window and opens the browser once the server answers; **`Stop Loot Ledger.bat`**
 shuts it down.
 
-Options: `--port`, `--host`, `--no-browser`, and `--rebuild` to force a fresh
-build of the page.
+Options: `--port`, `--host`, `--no-browser`, `--rebuild` to force a fresh build of
+the page, and `--keep-running` to stay up with no tab open. With `--host` set
+beyond this machine it always stays up.
 
 Set `LOOT_LEDGER_DB` to point at a different SQLite file — useful for running a
 scratch instance beside your real one.

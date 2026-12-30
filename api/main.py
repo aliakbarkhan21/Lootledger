@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 
 import db
 
-from api import access_policy
+from api import access_policy, lifecycle
 from api.routers import auth, bot, board, budgets, importer, ledgers, recurring, settings
 
 @asynccontextmanager
@@ -36,6 +36,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Added last so it wraps everything else.
+app.add_middleware(lifecycle.CountRequests)
 
 
 app.include_router(auth.router)
@@ -46,6 +48,7 @@ app.include_router(recurring.router)
 app.include_router(settings.router)
 app.include_router(importer.router)
 app.include_router(bot.router)
+app.include_router(lifecycle.router)
 
 
 @app.get("/api/health")

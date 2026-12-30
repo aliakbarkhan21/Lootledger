@@ -11,11 +11,16 @@ Options:
     --port 8501                port for the normal mode
     --no-browser               do not open a browser tab
     --rebuild                  rebuild the page even if it looks current
+    --keep-running             stay up after the last browser tab is closed
 
 The normal mode is a single process: FastAPI serves the JSON API under /api
 and the built React page from frontend/dist. The page is rebuilt only when a
 file under frontend/ is newer than the last build, so an ordinary start costs
 no build time at all.
+
+It stops itself 10 seconds after the last browser tab is closed. With --host set
+to anything but this machine it stays up, since a phone drops its connection
+whenever it locks.
 """
 from __future__ import annotations
 
@@ -97,15 +102,33 @@ def _open_when_ready(url: str) -> None:
     webbrowser.open(url)
 
 
-def serve(host: str, port: int, open_browser: bool) -> None:
+def serve(host: str, port: int, open_browser: bool, keep_running: bool = False) -> None:
     import uvicorn
+
+    from api.lifecycle import watch
 
     shown = "localhost" if host in ("127.0.0.1", "0.0.0.0") else host
     url = f"http://{shown}:{port}"
     print(f"Loot Ledger is running at {url}  (Ctrl+C to stop)", flush=True)
     if open_browser:
         threading.Thread(target=_open_when_ready, args=(url,), daemon=True).start()
-    uvicorn.run("api.main:app", host=host, port=port, log_level="warning")
+    auto_stop = not keep_running and host in ("127.0.0.1", "localhost", "::1")
+    # On this machine a dead tab closes its socket at once, so the keep-alive
+    # ping adds nothing, and an unanswered one would drop a frozen tab.
+    ping = {"ws_ping_interval": None} if auto_stop else {}
+    server = uvicorn.Server(uvicorn.Config("api.main:app", host=host, port=port,
+                                           log_level="warning", **ping))
+    if auto_stop:
+        def stop() -> None:
+            print("Last tab closed, stopping.", flush=True)
+            server.should_exit = True
+        watch.enable(stop)
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        pass
+    if not server.started:
+        sys.exit(3)
 
 
 def dev(host: str) -> None:
@@ -134,6 +157,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8501)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--keep-running", action="store_true",
+                        help="stay up after the last browser tab is closed")
     args = parser.parse_args()
 
     os.chdir(HERE)
@@ -141,7 +166,8 @@ def main() -> None:
         dev(args.host)
         return
     build(force=args.rebuild)
-    serve(args.host, args.port, open_browser=not args.no_browser)
+    serve(args.host, args.port, open_browser=not args.no_browser,
+          keep_running=args.keep_running)
 
 
 if __name__ == "__main__":
